@@ -18,7 +18,8 @@
     "notary": "node --env-file-if-exists=.env --import tsx packages/notary/src/index.ts",
     "foreman": "node --env-file-if-exists=.env --import tsx packages/foreman/src/index.ts",
     "example:registry": "pnpm build && tsx examples/query-registry.ts",
-    "example:hire": "pnpm build && tsx examples/hire-foreman.ts"
+    "example:hire": "pnpm build && tsx examples/hire-foreman.ts",
+    "seed": "node --env-file-if-exists=.env --import tsx scripts/seed-registry.ts"
   },
   "dependencies": {
     "@guild/foreman": "workspace:*",

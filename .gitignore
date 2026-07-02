@@ -21,3 +21,7 @@ DEMO-SCRIPT.md
 
 # discovery verification probe (local only, pending premise decision)
 scripts/probe-discovery.ts
+
+# operator registry seed + runtime store (local only)
+registry-seed.json
+data/
