@@ -1,0 +1,23 @@
+# build-prompt scaffolding (local only)
+Goal.md
+prompt.md
+plan.md
+
+# deps / build / env
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+
+# Local
+.claude/
+.DS_Store
+*.log
+
+# submission scaffolding (local only)
+SUBMISSION.md
+DEMO-SCRIPT.md
+
+# discovery verification probe (local only, pending premise decision)
+scripts/probe-discovery.ts

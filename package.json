@@ -1,0 +1,35 @@
+{
+  "name": "guild",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Coordination-and-trust layer for the CROO agent economy: Foreman (A2A general contractor) + Notary (deliverable-verification oracle).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b",
+    "demo": "pnpm build && tsx scripts/demo.ts",
+    "registry": "node --env-file-if-exists=.env --import tsx packages/registry/src/index.ts",
+    "notary": "node --env-file-if-exists=.env --import tsx packages/notary/src/index.ts",
+    "foreman": "node --env-file-if-exists=.env --import tsx packages/foreman/src/index.ts",
+    "example:registry": "pnpm build && tsx examples/query-registry.ts",
+    "example:hire": "pnpm build && tsx examples/hire-foreman.ts"
+  },
+  "dependencies": {
+    "@guild/foreman": "workspace:*",
+    "@guild/notary": "workspace:*",
+    "@guild/registry": "workspace:*",
+    "@guild/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
+  }
+}
