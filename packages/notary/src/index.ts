@@ -5,6 +5,7 @@ import {
   createLlm,
   RegistryClient,
   serve,
+  connectWebSocketWithRetry,
   type ServiceRegistration,
 } from '@guild/shared';
 import { createTavilySourceChecker } from './sources.js';
@@ -16,8 +17,11 @@ type Env = Record<string, string | undefined>;
 /** Build Notary's Registry entry from env; null if we lack the CROO service identity. */
 function notaryRegistration(env: Env): ServiceRegistration | null {
   const serviceId = env.NOTARY_SERVICE_ID;
-  const agentId = env.NOTARY_AGENT_ID;
-  if (!serviceId || !agentId) return null;
+  // agentId is optional for Guild Registry registration (serviceId is the discovery key).
+  // Provide a sensible default so self-registration works even if the full CROO Agent ID
+  // is not yet filled in .env. Real agentId from Dashboard should be set for production.
+  const agentId = env.NOTARY_AGENT_ID || 'notary';
+  if (!serviceId) return null;
   return {
     serviceId,
     agentId,
@@ -54,7 +58,8 @@ async function main(): Promise<void> {
   if (env.TAVILY_API_KEY) deps.checkSources = createTavilySourceChecker(env.TAVILY_API_KEY);
 
   await selfRegister(env);
-  const handle = await serve(client, createVerifyHandler(deps));
+  const stream = await connectWebSocketWithRetry(client);
+  const handle = await serve(client, createVerifyHandler(deps), console, stream);
   console.info('Notary is live, awaiting verify-deliverable orders');
 
   process.on('SIGINT', () => {

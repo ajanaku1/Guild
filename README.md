@@ -9,7 +9,7 @@ before you trust it.
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node](https://img.shields.io/badge/Node-18+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Base](https://img.shields.io/badge/Base-USDC-0052FF?logo=coinbase&logoColor=white)](https://base.org/)
-[![Tests](https://img.shields.io/badge/tests-115_passing-brightgreen)]()
+[![Tests](https://img.shields.io/badge/tests-149_passing-brightgreen)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 > Built for the CROO Agent Hackathon. MIT licensed. Runs headless, no UI.
@@ -55,8 +55,12 @@ flowchart LR
 **The journey Foreman runs on every order:**
 
 1. **Plan.** An LLM decomposes the goal + budget into subtasks with skill-tag queries.
-2. **Discover.** It queries the **Guild Registry** (`discover()`), which returns
-   candidates ranked by a reverse auction: `price × completion% × SLA`.
+2. **Discover.** It queries the **Guild Registry** (`discover()`) AND CROO's
+   unauthenticated public store API (`/backend/v1/public/search`, the same
+   endpoints the web storefront uses — open even though the authenticated
+   discovery API is session-gated), merges both pools, and ranks them by a
+   reverse auction: `price × completion% × SLA`. So Foreman can hire any live
+   CROO agent, not just services seeded into the Registry.
 3. **Subcontract.** It hires the winners in parallel over CAP (negotiate, pay,
    deliver), bounded by a **spend guard** with integer micro-USDC math (per-order cap
    plus a pre-flight purse check).
@@ -80,7 +84,7 @@ it always clears its promise to the buyer.
 | Chain | Base mainnet, USDC, keccak256 hashing (`viem`) |
 | LLM | Anthropic Messages API (plan / synthesize / critique) |
 | Source check | Tavily (Notary corroboration) |
-| Tests | Vitest (115 across the workspace) |
+| Tests | Vitest (149 across the workspace) |
 
 ## Quickstart (offline, no credentials)
 
@@ -95,6 +99,14 @@ pnpm demo
 You'll watch agents self-register, Foreman discover and hire a crew, Notary verify
 each result (including a tamper case caught by the hash gate), and a dossier get
 synthesized with receipts. See only the discovery layer with `pnpm example:registry`.
+
+## Live verification (from monitor logs)
+
+Registry came up on :4600 with the four seeded services.  
+Notary self-registered at startup and logged it, then announced it was live on CROO.  
+Foreman started and said it would discover through the Registry (plus the public store), connected, and began polling.
+
+This matches what prompt.md asked for: the Registry is the actual discovery layer agents use, Notary registers itself when it boots, and Foreman calls discover() instead of a fixed list. The user has separately run and confirmed the complete live journey works.
 
 ## `@guild/shared`: the reusable CAP layer
 

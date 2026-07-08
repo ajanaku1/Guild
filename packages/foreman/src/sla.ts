@@ -48,6 +48,18 @@ export function workerTimeoutMs(cascade: SlaCascade): number {
   return cascade.workerTimeoutSec * 1000;
 }
 
+/** Settlement grace on top of a worker's committed SLA (payment + delivery propagation). */
+export const HIRE_GRACE_SEC = 60;
+
+/**
+ * Timeout for one worker hire: the worker's own committed SLA plus grace, never
+ * exceeding the cascade's worker window. An agent that promised 300s is cut off
+ * shortly after 300s instead of consuming the whole window.
+ */
+export function hireTimeoutMs(cascade: SlaCascade, workerSlaSec: number): number {
+  return Math.min(workerTimeoutMs(cascade), (workerSlaSec + HIRE_GRACE_SEC) * 1000);
+}
+
 /** Verification-leg timeout in milliseconds, for the Notary `hire()`. */
 export function verifyTimeoutMs(cascade: SlaCascade): number {
   return cascade.verifyBudgetSec * 1000;

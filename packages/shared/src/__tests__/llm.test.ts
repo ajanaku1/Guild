@@ -35,10 +35,27 @@ describe('LlmClient.complete', () => {
     expect(body.messages[0]).toMatchObject({ role: 'user', content: 'say hi' });
   });
 
-  it('throws with status + detail on a non-2xx response', async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse({ error: { message: 'overloaded' } }, 529));
+  it('throws with status + detail on a non-retryable 4xx response', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ error: { message: 'bad request' } }, 400));
     const llm = createLlm(cfg, fetchImpl as unknown as typeof fetch);
-    await expect(llm.complete('x')).rejects.toThrow(/529.*overloaded/);
+    await expect(llm.complete('x')).rejects.toThrow(/400.*bad request/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1); // 4xx verdicts are never retried
+  });
+
+  it('retries 5xx/429 responses and network failures, then surfaces the error', async () => {
+    const fetchImpl = vi
+      .fn<() => Promise<Response>>()
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'overloaded' } }, 529))
+      .mockResolvedValueOnce(jsonResponse({ content: [{ type: 'text', text: 'recovered' }] }));
+    const llm = createLlm(cfg, fetchImpl as unknown as typeof fetch, [0, 0]);
+    expect(await llm.complete('x')).toBe('recovered');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+
+    const alwaysDown = vi.fn(async () => jsonResponse({ error: { message: 'overloaded' } }, 529));
+    const llm2 = createLlm(cfg, alwaysDown as unknown as typeof fetch, [0, 0]);
+    await expect(llm2.complete('x')).rejects.toThrow(/529.*overloaded/);
+    expect(alwaysDown).toHaveBeenCalledTimes(3); // initial + 2 retries
   });
 
   it('concatenates multiple text blocks', async () => {

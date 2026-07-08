@@ -9,6 +9,14 @@ export interface HireRequest {
 export interface HireOptions {
   /** Reject if the order isn't delivered within this window (defaults to 300s, the CAP minimum). */
   timeoutMs?: number;
+  /**
+   * Reuse an already-connected event stream instead of opening a new socket.
+   * CROO allows ONE WebSocket per SDK key, so an agent that is already serving
+   * (provider loop holds the socket) MUST pass its stream here — a second
+   * connect is refused as a duplicate-key policy violation. A shared stream is
+   * never closed by the hire.
+   */
+  stream?: CapEventStream;
 }
 
 export interface HireResult {
@@ -19,6 +27,8 @@ export interface HireResult {
 }
 
 const DEFAULT_TIMEOUT_MS = 300_000;
+/** Fallback order-status poll, recovering completions whose WS event was missed. */
+const STATUS_POLL_MS = 60_000;
 
 /**
  * Hire a service end-to-end over CAP: negotiate → (on OrderCreated) pay →
@@ -26,8 +36,9 @@ const DEFAULT_TIMEOUT_MS = 300_000;
  * timeout, always closing the event stream.
  */
 export async function hire(client: RequesterClient, req: HireRequest, opts: HireOptions = {}): Promise<HireResult> {
-  const stream = await client.connectWebSocket();
-  return new HireSession(client, req, opts, stream).run();
+  const stream = opts.stream ?? (await client.connectWebSocket());
+  const ownsStream = opts.stream === undefined;
+  return new HireSession(client, req, opts, stream, ownsStream).run();
 }
 
 /** Encapsulates one hire's event wiring and settle-once lifecycle. */
@@ -38,7 +49,9 @@ class HireSession {
   private payPromise?: Promise<unknown>;
   private readonly earlyCreated: CapEvent[] = [];
   private settled = false;
+  private completing = false;
   private timer?: ReturnType<typeof setTimeout>;
+  private poller?: ReturnType<typeof setInterval>;
   private resolve!: (r: HireResult) => void;
   private reject!: (e: Error) => void;
 
@@ -47,6 +60,7 @@ class HireSession {
     private readonly req: HireRequest,
     private readonly opts: HireOptions,
     private readonly stream: CapEventStream,
+    private readonly ownsStream: boolean,
   ) {}
 
   run(): Promise<HireResult> {
@@ -55,6 +69,7 @@ class HireSession {
       this.reject = reject;
       this.timer = setTimeout(() => this.fail(`hire timed out for service ${this.req.serviceId}`), this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       this.wire();
+      if (this.client.getOrder) this.poller = setInterval(() => void this.pollStatus(), STATUS_POLL_MS);
       this.client.negotiateOrder({ serviceId: this.req.serviceId, requirements: this.req.requirements })
         .then((neg) => this.onNegotiated(neg.negotiationId))
         .catch((err: unknown) => this.fail(`negotiateOrder failed: ${message(err)}`));
@@ -86,8 +101,22 @@ class HireSession {
     for (const e of buffered) this.onCreated(e);
   }
 
+  /** WS events can be missed on a flapping socket; the order's status is the recovery truth. */
+  private async pollStatus(): Promise<void> {
+    if (!this.orderId || this.settled || !this.client.getOrder) return;
+    try {
+      const order = await this.client.getOrder(this.orderId);
+      if (order.status === 'completed' || order.status === 'delivered') this.onCompleted();
+      else if (order.status === 'rejected' || order.status === 'expired') this.fail(`order ${order.status} (recovered by status poll)`);
+    } catch {
+      // transient lookup failure; the next poll or a WS event will settle it
+    }
+  }
+
   /** Ensure the pay tx has settled (so payTxHash is populated) before fetching the delivery. */
   private onCompleted(): void {
+    if (this.completing) return;
+    this.completing = true;
     Promise.resolve(this.payPromise)
       .then(() => this.client.getDelivery(this.orderId!))
       .then((d) => this.done({ orderId: d.orderId, deliverableText: d.deliverableText, contentHash: d.contentHash, payTxHash: this.payTxHash }))
@@ -96,7 +125,8 @@ class HireSession {
 
   private cleanup(): void {
     if (this.timer) clearTimeout(this.timer);
-    this.stream.close();
+    if (this.poller) clearInterval(this.poller);
+    if (this.ownsStream) this.stream.close();
   }
 
   private done(r: HireResult): void {

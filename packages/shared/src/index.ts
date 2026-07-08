@@ -11,7 +11,8 @@ export type {
 export { scoreCandidates, DEFAULT_WEIGHTS } from './scoring.js';
 export { filterCandidates, rankMatches } from './discovery.js';
 export { RegistryClient, type RegistryHealth } from './registryClient.js';
-export { loadAgentConfig, createClient, type AgentConfig } from './client.js';
+export { CrooPublicClient, CROO_PUBLIC_API_URL } from './crooPublic.js';
+export { loadAgentConfig, createClient, withTransientRetry, isTransientNetworkError, connectWebSocketWithRetry, type AgentConfig } from './client.js';
 export { readUsdcBalance, USDC_ADDRESS } from './balance.js';
 export { SpendGuard, toMicro, fromMicro, type SpendCheck } from './spendGuard.js';
 export { computeContentHash, hashesMatch, verifyContentHash, type HashVerification } from './hash.js';

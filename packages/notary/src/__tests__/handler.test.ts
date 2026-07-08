@@ -39,13 +39,15 @@ describe('createVerifyHandler', () => {
     expect(verdict.verdict).toBe('fail');
   });
 
-  it('settles as a fail verdict (not a throw) when verification errors at runtime', async () => {
+  it('settles as a fail verdict (not a throw) when the critique errors after the hash verified', async () => {
     const failingLlm: LlmClient = { complete: vi.fn(async () => { throw new Error('LLM 429'); }) };
     const handler = createVerifyHandler({ llm: failingLlm });
     const req = JSON.stringify({ deliverable: DELIVERABLE, spec: 'return ok', deliverable_hash: HASH });
     const result = await handler(job(req));
     const verdict = JSON.parse(result.deliverableText) as Verdict;
     expect(verdict.verdict).toBe('fail');
-    expect(verdict.findings.some((f) => /could not complete/i.test(f.message))).toBe(true);
+    // The hash gate passed before the LLM died — an outage must not read as tampering.
+    expect(verdict.hashMatch).toBe(true);
+    expect(verdict.findings.some((f) => /critique could not run/i.test(f.message))).toBe(true);
   });
 });

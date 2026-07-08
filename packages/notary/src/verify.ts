@@ -31,7 +31,13 @@ export async function verifyDeliverable(input: VerifyInput, deps: VerifyDeps): P
   const hash = verifyContentHash(input.deliverable, input.deliverableHash);
   if (!hash.match) return tamperVerdict();
 
-  const critique = await runCritique(deps.llm, input);
+  let critique: Critique;
+  try {
+    critique = await runCritique(deps.llm, input);
+  } catch (err) {
+    // The hash gate already PASSED — an LLM outage must not masquerade as tampering.
+    return critiqueUnavailableVerdict(err);
+  }
   const findings = [...critique.findings];
   if (deps.checkSources && input.claimedSources?.length) {
     // Source corroboration is advisory (warn-only); a failing checker must
@@ -45,6 +51,22 @@ export async function verifyDeliverable(input: VerifyInput, deps: VerifyDeps): P
     }
   }
   return aggregate(critique, findings);
+}
+
+/**
+ * The hash verified but the adversarial critique could not run (LLM outage).
+ * Failing is still the safe verdict — quality is unvouched — but hashMatch
+ * reports the truth so a connectivity problem never reads as tampering.
+ */
+function critiqueUnavailableVerdict(err: unknown): Verdict {
+  const detail = err instanceof Error ? err.message : 'unknown error';
+  return {
+    verdict: 'fail',
+    confidence: 0.5,
+    reproduced: false,
+    hashMatch: true,
+    findings: [{ severity: 'critical', message: `hash verified, but the adversarial critique could not run: ${detail}` }],
+  };
 }
 
 /** Deterministic tamper verdict: recomputed hash != on-chain anchor. */
@@ -62,7 +84,7 @@ async function runCritique(llm: LlmClient, input: VerifyInput): Promise<Critique
   const prompt =
     `SPEC:\n${input.spec}\n\nDELIVERABLE:\n${input.deliverable}\n\n` +
     'Refute that the deliverable satisfies the spec, or confirm it if it genuinely does.';
-  const text = await llm.complete(prompt, { system: CRITIQUE_SYSTEM, temperature: 0 });
+  const text = await llm.complete(prompt, { system: CRITIQUE_SYSTEM });
   return parseCritique(text) ?? refuteByDefault();
 }
 
