@@ -25,3 +25,10 @@ scripts/probe-discovery.ts
 # operator registry seed + runtime store (local only)
 registry-seed.json
 data/
+
+# demo video projects
+remotion/
+video/
+
+# design assets (local only)
+assets/
